@@ -217,7 +217,7 @@ static esp_err_t stream_handler(httpd_req_t *req) {
   esp_err_t res = ESP_OK;
   size_t _jpg_buf_len = 0;
   uint8_t *_jpg_buf = NULL;
-  char *part_buf[128];
+  char part_buf[128];
 
   static int64_t last_frame = 0;
   if (!last_frame) {
@@ -262,8 +262,9 @@ static esp_err_t stream_handler(httpd_req_t *req) {
       res = httpd_resp_send_chunk(req, _STREAM_BOUNDARY, strlen(_STREAM_BOUNDARY));
     }
     if (res == ESP_OK) {
-      size_t hlen = snprintf((char *)part_buf, 128, _STREAM_PART, _jpg_buf_len, _timestamp.tv_sec, _timestamp.tv_usec);
-      res = httpd_resp_send_chunk(req, (const char *)part_buf, hlen);
+      // time_t 64-битный — явные приведения под формат %u/%d, иначе varargs читают мусор
+      size_t hlen = snprintf(part_buf, sizeof(part_buf), _STREAM_PART, (unsigned)_jpg_buf_len, (int)_timestamp.tv_sec, (int)_timestamp.tv_usec);
+      res = httpd_resp_send_chunk(req, part_buf, hlen);
     }
     if (res == ESP_OK) {
       res = httpd_resp_send_chunk(req, (const char *)_jpg_buf, _jpg_buf_len);
@@ -678,16 +679,55 @@ static esp_err_t index_handler(httpd_req_t *req) {
   }
 }
 
+// Декодирование URL-кодировки (%XX и '+') на месте.
+// httpd_query_key_value() возвращает значение как есть, поэтому без этого
+// пароль/SSID со спецсимволами или пробелами сохранялись бы в искажённом виде.
+static void url_decode_inplace(char *s) {
+  char *out = s;
+  while (*s) {
+    if (*s == '+') {
+      *out++ = ' ';
+      s++;
+    } else if (*s == '%' && isxdigit((unsigned char)s[1]) && isxdigit((unsigned char)s[2])) {
+      char hex[3] = {s[1], s[2], 0};
+      *out++ = (char)strtol(hex, NULL, 16);
+      s += 3;
+    } else {
+      *out++ = *s++;
+    }
+  }
+  *out = 0;
+}
+
 // http://esp32-pigeon-cam.local/set_wifi?ssid=MyHomeMain&pass=anton123
 static esp_err_t set_wifi_handler(httpd_req_t *req) {
-    char buf[128];
-    char ssid[64] = {0};
-    char pass[64] = {0};
+    // Значения в URL могут быть закодированы (%XX занимает 3 символа),
+    // поэтому буферы с запасом: SSID до 32 байт, пароль до 63 байт.
+    char ssid[3 * 32 + 1] = {0};
+    char pass[3 * 63 + 1] = {0};
 
-    // Читаем параметры из URL
-    if (httpd_req_get_url_query_str(req, buf, sizeof(buf)) == ESP_OK) {
-        httpd_query_key_value(buf, "ssid", ssid, sizeof(ssid));
-        httpd_query_key_value(buf, "pass", pass, sizeof(pass));
+    // Читаем параметры из URL (буфер под строку запроса выделяется по её длине)
+    bool truncated = false;
+    size_t qlen = httpd_req_get_url_query_len(req) + 1;
+    if (qlen > 1) {
+        char *buf = (char *)malloc(qlen);
+        if (!buf) {
+            return httpd_resp_send_500(req);
+        }
+        if (httpd_req_get_url_query_str(req, buf, qlen) == ESP_OK) {
+            truncated |= httpd_query_key_value(buf, "ssid", ssid, sizeof(ssid)) == ESP_ERR_HTTPD_RESULT_TRUNC;
+            truncated |= httpd_query_key_value(buf, "pass", pass, sizeof(pass)) == ESP_ERR_HTTPD_RESULT_TRUNC;
+        }
+        free(buf);
+    }
+    url_decode_inplace(ssid);
+    url_decode_inplace(pass);
+
+    size_t pass_len = strlen(pass);
+    if (truncated || strlen(ssid) > 32 || (pass_len > 0 && pass_len < 8) || pass_len > 63) {
+        const char* len_err = "Error: SSID must be 1-32 chars, PASS must be empty (open network) or 8-63 chars.";
+        httpd_resp_set_type(req, "text/plain");
+        return httpd_resp_send(req, len_err, strlen(len_err));
     }
 
     if (strlen(ssid) > 0) {

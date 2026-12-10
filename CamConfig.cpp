@@ -13,7 +13,7 @@ struct CameraSetting {
 };
 
 const CameraSetting SETTINGS[] = {
-    {"framesize",  8,  [](sensor_t *s, int val){ return s->set_framesize(s, (framesize_t)val); }}, // 8 = FRAMESIZE_VGA
+    {"framesize",  FRAMESIZE_VGA,  [](sensor_t *s, int val){ return s->set_framesize(s, (framesize_t)val); }},
     {"quality",    20, [](sensor_t *s, int val){ return s->set_quality(s, val); }},
     {"brightness", 0,  [](sensor_t *s, int val){ return s->set_brightness(s, val); }},
     {"contrast",   0,  [](sensor_t *s, int val){ return s->set_contrast(s, val); }},
@@ -52,7 +52,7 @@ void CamConfig::saveWiFiCredentials(String ssid, String password) {
     prefs.putString("ssid", ssid);
     prefs.putString("password", password);    
     prefs.end();
-    Serial.printf("CamConfig saveWiFiCredentials new ssid:%s \n", ssid);
+    Serial.printf("CamConfig saveWiFiCredentials new ssid:%s \n", ssid.c_str());
 }
 
 String CamConfig::getWiFiSSID(String default_ssid) {

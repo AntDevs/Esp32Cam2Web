@@ -1,0 +1,20 @@
+// Определение размера флеш-памяти
+python3 -m esptool --port /dev/ttyUSB0 flash_id
+
+
+выберите плату "AI Thinker ESP32-CAM" и загрузите скетч.
+
+Для прошивки ESP32 можно использовать Arduino IDE.
+
+Перейдите в Файл -> Примеры -> ESP32 -> Camera -> CameraWebServer.
+
+// утилиты esptool через USB-порт /dev/ttyUSB0
+// Установите утилиту esptool
+pip3 install esptool
+
+// ************************* Backup *********************************
+// и выполните чтение всей памяти (4 МБ — стандарт для AI-Thinker ESP32-CAM):
+esptool.py -p /dev/ttyUSB0 -b 460800 read_flash 0x0 0x400000 esp32_full_backup.bin
+
+// Чтобы полностью вернуть чип в текущее состояние со всеми сохраненными конфигурациями:
+esptool.py -p /dev/ttyUSB0 -b 460800 write_flash 0x0 esp32_full_backup.bin
