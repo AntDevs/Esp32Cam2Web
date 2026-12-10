@@ -14,10 +14,10 @@ struct CameraSetting {
 
 const CameraSetting SETTINGS[] = {
     {"framesize",  FRAMESIZE_VGA,  [](sensor_t *s, int val){ return s->set_framesize(s, (framesize_t)val); }},
-    {"quality",    20, [](sensor_t *s, int val){ return s->set_quality(s, val); }},
+    {"quality",    8,  [](sensor_t *s, int val){ return s->set_quality(s, val); }},
     {"brightness", 0,  [](sensor_t *s, int val){ return s->set_brightness(s, val); }},
     {"contrast",   0,  [](sensor_t *s, int val){ return s->set_contrast(s, val); }},
-    {"vflip",      0,  [](sensor_t *s, int val){ return s->set_vflip(s, val); }},
+    {"vflip",      1,  [](sensor_t *s, int val){ return s->set_vflip(s, val); }},
     {"hmirror",    0,  [](sensor_t *s, int val){ return s->set_hmirror(s, val); }}
 };
 const int SETTINGS_COUNT = sizeof(SETTINGS) / sizeof(SETTINGS[0]);
